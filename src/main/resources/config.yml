@@ -45,6 +45,25 @@ baltop:
   display-top: 10
   # Display text when player position is beyond cache-limit (e.g. 100+)
   out-of-range-position: "100+"
+  # Format of the "last updated" time (Java DateTimeFormatter pattern), used by
+  # <last_updated> in messages and the "updated" placeholders
+  last-updated-format: "yyyy-MM-dd HH:mm:ss"
+  # Timezone for that time: any zone id (e.g. "Europe/Istanbul"), "UTC" or "system"
+  last-updated-timezone: "UTC"
+  # Shown instead of the time when baltop has not been calculated yet
+  never-updated-text: "never"
+
+# LuckPerms groups granted by baltop position (requires LuckPerms).
+# Key = position or range ("1", "2-10"), value = LuckPerms group name.
+# Groups are NOT created automatically; create them with /lp creategroup <name>.
+# A warning is logged if a group does not exist. Hidden players are skipped.
+# Example:
+#   baltop-groups:
+#     1: baltop-1
+#     2-10: baltop-top10
+baltop-groups: {}
+# Currency whose baltop drives the groups above (empty = default currency)
+baltop-groups-currency: ""
 
 # Players hidden from /baltop and baltop placeholders (stored as UUIDs)
 baltop-hidden-players: []
@@ -183,6 +202,12 @@ commands:
         name: "unhide"
         aliases: []
         permission: "basiceconomy.command.baltop.unhide"
+      refresh:
+        name: "refresh"
+        aliases:
+          - "calculate"
+          - "update"
+        permission: "basiceconomy.command.baltop.refresh"
 
 # Currencies
 default-currency: "coins"
@@ -255,9 +280,10 @@ player-format: "<scchatuser_displayname>"
 #   <amount> - Formatted currency amount
 # Specific placeholders:
 #   not_enough_money: <amount> (needed amount), <balance> (player current balance), <currency>
-#   baltop_header: <currency>, <page>, <max_pages>
+#   baltop_header: <currency>, <page>, <max_pages>, <last_updated>
 #   baltop_entry:  <position>, <player>, <amount>, <currency>
-#   baltop_footer: <position>, <currency>
+#   baltop_footer: <position>, <currency>, <last_updated>
+#   baltop_refresh_success: <currency>, <last_updated>
 messages:
   prefix: "<gray>[<gold>BasicEconomy</gold>] </gray>"
   no_permission: "<red>You do not have permission to do this.</red>"
@@ -279,7 +305,9 @@ messages:
   add_success: "<green>Added <amount> to <player>'s balance.</green>"
   remove_success: "<green>Removed <amount> from <player>'s balance.</green>"
   
-  baltop_header: "<gold>--- Top Balances (<currency>) ---</gold>"
+  baltop_header: "<gold>--- Top Balances (<currency>) ---</gold> <dark_gray>Updated: <last_updated></dark_gray>"
+  baltop_refresh_started: "<gray>Recalculating baltop...</gray>"
+  baltop_refresh_success: "<green>Baltop recalculated.</green> <dark_gray>(<last_updated>)</dark_gray>"
   baltop_entry: "<gray><position>. <player>: <yellow><amount></yellow></gray>"
   baltop_footer: "<gray>Your position: <yellow>#<position></yellow></gray>"
   baltop_disabled: "<red>Baltop is disabled for this currency.</red>"
@@ -346,6 +374,7 @@ messages:
     <gray>/baltop [currency] - Show balance top list</gray>
     <gray>/baltop hide <player> - Hide a player from baltop</gray>
     <gray>/baltop unhide <player> - Unhide a player from baltop</gray>
+    <gray>/baltop refresh - Recalculate baltop now</gray>
     
   money_info: |
     <gold>--- BasicEconomy Info ---</gold>

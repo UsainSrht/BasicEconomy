@@ -66,6 +66,7 @@ public class AccountManagerImpl implements EconomyManager {
 
     private final me.usainsrht.basiceconomy.impl.util.PlayerFormatter playerFormatter;
     private final Map<Currency, List<BaltopEntry>> baltopCache = new ConcurrentHashMap<>();
+    private final Map<Currency, Long> baltopUpdatedAt = new ConcurrentHashMap<>();
     private final Set<String> cachedOfflinePlayerNames = ConcurrentHashMap.newKeySet();
 
     public AccountManagerImpl(BasicEconomyPlugin plugin, ConfigManager config, Storage storage, me.usainsrht.basiceconomy.impl.util.PlayerFormatter playerFormatter) {
@@ -101,16 +102,26 @@ public class AccountManagerImpl implements EconomyManager {
         Bukkit.getAsyncScheduler().runAtFixedRate(plugin, task -> cleanupCache(), cacheInterval, cacheInterval, java.util.concurrent.TimeUnit.SECONDS);
     }
 
-    public void refreshBaltopCache() {
-        updateBaltopCache();
+    /**
+     * Recalculates baltop for all currencies. The returned future completes when every
+     * currency's cache has been rebuilt (or failed).
+     */
+    public CompletableFuture<Void> refreshBaltopCache() {
+        return updateBaltopCache();
     }
 
-    private void updateBaltopCache() {
+    /** Epoch millis of the last successful baltop calculation for the currency, or null if none yet. */
+    public Long getBaltopLastUpdated(Currency currency) {
+        return currency == null ? null : baltopUpdatedAt.get(currency);
+    }
+
+    private CompletableFuture<Void> updateBaltopCache() {
         int fetchLimit = config.getBaltopCacheLimit() + config.getBaltopHiddenPlayers().size();
         Set<UUID> hidden = config.getBaltopHiddenPlayers();
+        List<CompletableFuture<Void>> currencyFutures = new ArrayList<>();
         for (Currency currency : config.getCurrencies().values()) {
             if (currency.baltopEnabled()) {
-                storage.getTopBalances(currency, fetchLimit).thenAccept(top -> {
+                currencyFutures.add(storage.getTopBalances(currency, fetchLimit).thenCompose(top -> {
                     List<Map.Entry<UUID, BigDecimal>> visibleTop = new ArrayList<>();
                     for (Map.Entry<UUID, BigDecimal> entry : top) {
                         if (!hidden.contains(entry.getKey())) {
@@ -127,16 +138,22 @@ public class AccountManagerImpl implements EconomyManager {
                         futures.add(future);
                     }
 
-                    CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).thenAccept(v -> {
+                    return CompletableFuture.allOf(futures.toArray(new CompletableFuture[0])).thenAccept(v -> {
                         List<BaltopEntry> entries = new ArrayList<>();
                         for (CompletableFuture<BaltopEntry> f : futures) {
                             entries.add(f.join());
                         }
                         baltopCache.put(currency, entries);
+                        baltopUpdatedAt.put(currency, System.currentTimeMillis());
+                        plugin.onBaltopUpdated(currency, entries);
                     });
-                });
+                }).exceptionally(ex -> {
+                    plugin.getLogger().warning("Failed to update baltop for " + currency.name() + ": " + ex);
+                    return null;
+                }));
             }
         }
+        return CompletableFuture.allOf(currencyFutures.toArray(new CompletableFuture[0]));
     }
 
     public List<BaltopEntry> getCachedBaltop(Currency currency) {

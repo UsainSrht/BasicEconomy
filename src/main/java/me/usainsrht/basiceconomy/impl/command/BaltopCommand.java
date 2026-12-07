@@ -11,6 +11,7 @@ import me.usainsrht.basiceconomy.api.Currency;
 import me.usainsrht.basiceconomy.impl.account.AccountManagerImpl;
 import me.usainsrht.basiceconomy.impl.config.ConfigManager;
 import me.usainsrht.basiceconomy.impl.util.PlayerFormatter;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.command.CommandSender;
@@ -46,6 +47,14 @@ public class BaltopCommand {
 
         registerPlayerSubcommand(cmd, "hide", this::executeHide);
         registerPlayerSubcommand(cmd, "unhide", this::executeUnhide);
+
+        String refreshPerm = config.getSubcommandPermission(
+                "baltop", "refresh", config.getCommandPermission("baltop") + ".refresh");
+        for (String refreshName : config.getSubcommandNamesWithAliases("baltop", "refresh")) {
+            cmd.then(CommandHelper.literal(refreshName)
+                    .requires(src -> src.getSender().hasPermission(refreshPerm))
+                    .executes(this::executeRefresh));
+        }
 
         cmd.then(Commands.argument("arg1", StringArgumentType.word())
                 .suggests((ctx, builder) -> CommandHelper.suggestCurrencies(config, builder))
@@ -158,11 +167,13 @@ public class BaltopCommand {
 
         int startIndex = (targetPage - 1) * displayTop;
         int endIndex = Math.min(startIndex + displayTop, totalItems);
+        String lastUpdated = config.formatBaltopUpdated(accountManager.getBaltopLastUpdated(currency));
 
         sender.sendMessage(config.getMessage(sender, "baltop_header",
                 "currency", currency,
                 "page", String.valueOf(targetPage),
-                "max_pages", String.valueOf(totalPages)));
+                "max_pages", String.valueOf(totalPages),
+                "last_updated", lastUpdated));
 
         for (int i = startIndex; i < endIndex; i++) {
             AccountManagerImpl.BaltopEntry entry = entries.get(i);
@@ -178,8 +189,22 @@ public class BaltopCommand {
             String playerPos = accountManager.getPlayerPosition(player.getUniqueId(), currency);
             sender.sendMessage(config.getMessage(sender, "baltop_footer",
                     "position", playerPos,
+                    "last_updated", lastUpdated,
                     "currency", currency));
         }
+    }
+
+    private int executeRefresh(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        sender.sendMessage(config.getMessage(sender, "baltop_refresh_started"));
+        accountManager.refreshBaltopCache().whenComplete((ignored, ex) ->
+                Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+                    Currency currency = accountManager.getDefaultCurrency();
+                    sender.sendMessage(config.getMessage(sender, "baltop_refresh_success",
+                            "last_updated", config.formatBaltopUpdated(accountManager.getBaltopLastUpdated(currency)),
+                            "currency", currency != null ? currency.name() : ""));
+                }));
+        return Command.SINGLE_SUCCESS;
     }
 
     private int executeHide(CommandContext<CommandSourceStack> ctx) {
@@ -206,20 +231,22 @@ public class BaltopCommand {
                     ? config.addBaltopHiddenPlayer(target.getUniqueId())
                     : config.removeBaltopHiddenPlayer(target.getUniqueId());
 
-            Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
-                if (!changed) {
-                    sender.sendMessage(config.getMessage(sender,
-                            hide ? "baltop_already_hidden" : "baltop_not_hidden",
-                            "player", playerName));
-                    return;
-                }
+            playerFormatter.formatPlayerAsync(target)
+                    .exceptionally(ex -> Component.text(playerName))
+                    .thenAccept(display -> Bukkit.getGlobalRegionScheduler().run(plugin, task -> {
+                        if (!changed) {
+                            sender.sendMessage(config.getMessage(sender,
+                                    hide ? "baltop_already_hidden" : "baltop_not_hidden",
+                                    "player", display));
+                            return;
+                        }
 
-                plugin.saveConfig();
-                accountManager.refreshBaltopCache();
-                sender.sendMessage(config.getMessage(sender,
-                        hide ? "baltop_hide_success" : "baltop_unhide_success",
-                        "player", playerName));
-            });
+                        plugin.saveConfig();
+                        accountManager.refreshBaltopCache();
+                        sender.sendMessage(config.getMessage(sender,
+                                hide ? "baltop_hide_success" : "baltop_unhide_success",
+                                "player", display));
+                    }));
         });
 
         return Command.SINGLE_SUCCESS;

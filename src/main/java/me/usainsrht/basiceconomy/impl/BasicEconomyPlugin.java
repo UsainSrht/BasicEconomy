@@ -5,6 +5,7 @@ import me.usainsrht.basiceconomy.impl.account.AccountManagerImpl;
 import me.usainsrht.basiceconomy.impl.command.CommandRegistry;
 import me.usainsrht.basiceconomy.impl.command.CommandSuggestionListener;
 import me.usainsrht.basiceconomy.impl.config.ConfigManager;
+import me.usainsrht.basiceconomy.impl.integration.LuckPermsBaltopGroups;
 import me.usainsrht.basiceconomy.impl.integration.MiniPlaceholdersExpansion;
 import me.usainsrht.basiceconomy.impl.integration.MiniPlaceholdersHook;
 import me.usainsrht.basiceconomy.impl.integration.PlaceholderAPIExpansion;
@@ -32,6 +33,7 @@ public class BasicEconomyPlugin extends JavaPlugin implements Listener {
     private AccountManagerImpl accountManager;
     private VaultEconomyImpl vaultEconomy;
     private MiniPlaceholdersExpansion miniPlaceholdersExpansion;
+    private volatile LuckPermsBaltopGroups luckPermsBaltopGroups;
     private me.usainsrht.basiceconomy.impl.transaction.TransactionManager transactionManager;
 
     @Override
@@ -114,6 +116,23 @@ public class BasicEconomyPlugin extends JavaPlugin implements Listener {
             miniPlaceholdersExpansion.register();
         }
 
+        // LuckPerms baltop groups
+        if (getServer().getPluginManager().isPluginEnabled("LuckPerms")) {
+            try {
+                if (luckPermsBaltopGroups == null) {
+                    luckPermsBaltopGroups = new LuckPermsBaltopGroups(configManager, getLogger());
+                    getLogger().info("Hooked into LuckPerms!");
+                } else {
+                    luckPermsBaltopGroups.reload();
+                }
+            } catch (Throwable t) {
+                getLogger().warning("Failed to hook into LuckPerms: " + t);
+            }
+        } else if (configManager.getBaltopGroupsSection() != null
+                && !configManager.getBaltopGroupsSection().getKeys(false).isEmpty()) {
+            getLogger().warning("baltop-groups is configured but LuckPerms is not enabled.");
+        }
+
         getLogger().info("[BasicEconomy] Active hooks: MiniPlaceholders=" + MiniPlaceholdersHook.isAvailable()
                 + ", SCChat=" + SCChatHook.isAvailable()
                 + ", PlaceholderAPI=" + getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")
@@ -178,6 +197,13 @@ public class BasicEconomyPlugin extends JavaPlugin implements Listener {
             }
         } catch (Exception e) {
             e.printStackTrace();
+        }
+    }
+
+    public void onBaltopUpdated(me.usainsrht.basiceconomy.api.Currency currency, java.util.List<AccountManagerImpl.BaltopEntry> entries) {
+        LuckPermsBaltopGroups groups = luckPermsBaltopGroups;
+        if (groups != null) {
+            groups.handleBaltopUpdate(currency, entries);
         }
     }
 

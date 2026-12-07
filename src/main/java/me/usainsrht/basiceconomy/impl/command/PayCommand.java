@@ -111,10 +111,12 @@ public class PayCommand {
             }
 
             if (sender.getUniqueId().equals(target.getUniqueId())) {
-                Bukkit.getGlobalRegionScheduler().run(plugin, task ->
-                        sender.sendMessage(config.getMessage(sender, "cannot_pay_self",
-                                "player", target.getName() != null ? target.getName() : targetName,
-                                "currency", currency)));
+                playerFormatter.formatPlayerAsync(target)
+                        .exceptionally(ex -> Component.text(target.getName() != null ? target.getName() : targetName))
+                        .thenAccept(display -> Bukkit.getGlobalRegionScheduler().run(plugin, task ->
+                                sender.sendMessage(config.getMessage(sender, "cannot_pay_self",
+                                        "player", display,
+                                        "currency", currency))));
                 return;
             }
 

@@ -22,6 +22,7 @@ dependencies {
     compileOnly("me.clip:placeholderapi:2.11.5")
     compileOnly("io.github.miniplaceholders:miniplaceholders-api:3.0.1")
     compileOnly("me.usainsrht:SCChat:1.5.3")
+    compileOnly("net.luckperms:api:5.4")
     compileOnly("org.mongodb:mongodb-driver-sync:5.0.0")
     
     // bStats

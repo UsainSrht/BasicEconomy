@@ -202,6 +202,14 @@ public class CommandSuggestionListener implements Listener {
             }
         }
 
+        // Refresh subcommand
+        if (matchesAny(lower, "baltop", "refresh")) {
+            String refreshPerm = config.getSubcommandPermission("baltop", "refresh", config.getCommandPermission("baltop") + ".refresh");
+            if (!player.hasPermission(refreshPerm)) {
+                return true;
+            }
+        }
+
         return false;
     }
 

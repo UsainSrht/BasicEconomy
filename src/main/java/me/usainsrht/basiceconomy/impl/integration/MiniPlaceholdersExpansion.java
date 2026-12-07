@@ -13,6 +13,38 @@ import org.bukkit.entity.Player;
 
 import java.util.List;
 
+/**
+ * MiniPlaceholders expansion, prefix: {@code basiceconomy}.
+ *
+ * <p>Tags are used in MiniMessage as {@code <basiceconomy_...:arg1:arg2>}. {@code <currency>} is
+ * optional everywhere and defaults to the default currency. Example outputs assume the default
+ * config (coins = "#,##0.00", gems = "#,##0"). Position N starts at 1.
+ * Invalid currency -> "Invalid Currency".
+ *
+ * <h3>Audience placeholders (the player viewing the message; need a Player audience)</h3>
+ * <pre>
+ * &lt;basiceconomy_balance&gt;                  → 1,250.50
+ * &lt;basiceconomy_balance:gems&gt;             → 35
+ * &lt;basiceconomy_position&gt;                 → 3        (or baltop.out-of-range-position, e.g. 100+)
+ * &lt;basiceconomy_position:gems&gt;            → 12
+ * &lt;basiceconomy_rank&gt;                     → 3        (alias of position)
+ * &lt;basiceconomy_rank:gems&gt;                → 12
+ * </pre>
+ *
+ * <h3>Global baltop placeholders (cached; hidden players are skipped)</h3>
+ * <pre>
+ * &lt;basiceconomy_baltop:1&gt;                 → [ADMIN] UsainSrht - 98,000.00   (display name component + " - " + balance)
+ * &lt;basiceconomy_baltop:1:gems&gt;            → [ADMIN] UsainSrht - 1,200
+ * &lt;basiceconomy_baltop:name:1&gt;            → [ADMIN] UsainSrht   (display name component: colors, SCChat tags and head objects are kept)
+ * &lt;basiceconomy_baltop:name:1:gems&gt;       → [ADMIN] UsainSrht
+ * &lt;basiceconomy_baltop:balance:1&gt;         → 98,000.00
+ * &lt;basiceconomy_baltop:balance:1:gems&gt;    → 1,200
+ * &lt;basiceconomy_baltop:updated&gt;           → 2026-12-07 14:30:00   (baltop.last-updated-format / -timezone; "never" before first calculation)
+ * &lt;basiceconomy_baltop:updated:gems&gt;      → 2026-12-07 14:30:00
+ * </pre>
+ * Baltop tags output "Loading..." until the first calculation finishes, "None" if the position is empty,
+ * and "Invalid Position" if the position is not a number.
+ */
 public class MiniPlaceholdersExpansion {
 
     private final BasicEconomyPlugin plugin;
@@ -93,6 +125,19 @@ public class MiniPlaceholdersExpansion {
                         }
 
                         String firstArg = queue.pop().value();
+
+                        // <basiceconomy_baltop:updated[:currency]>
+                        if (firstArg.equalsIgnoreCase("updated")) {
+                            Currency updCurrency = queue.hasNext()
+                                    ? accountManager.getCurrency(queue.pop().value())
+                                    : accountManager.getDefaultCurrency();
+                            if (updCurrency == null) {
+                                return Tag.inserting(Component.text("Invalid Currency"));
+                            }
+                            return Tag.inserting(Component.text(
+                                    config.formatBaltopUpdated(accountManager.getBaltopLastUpdated(updCurrency))));
+                        }
+
                         boolean hasType = firstArg.equalsIgnoreCase("name") || firstArg.equalsIgnoreCase("balance");
                         String type = hasType ? firstArg.toLowerCase() : "all";
 

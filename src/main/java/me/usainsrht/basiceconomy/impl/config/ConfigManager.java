@@ -482,6 +482,39 @@ public class ConfigManager {
         return config.getString("baltop.out-of-range-position", "100+");
     }
 
+    /**
+     * Formats a baltop calculation time using baltop.last-updated-format / -timezone.
+     * Returns baltop.never-updated-text when the baltop has not been calculated yet.
+     */
+    public String formatBaltopUpdated(Long epochMillis) {
+        if (epochMillis == null) {
+            return config.getString("baltop.never-updated-text", "never");
+        }
+        String pattern = config.getString("baltop.last-updated-format", "yyyy-MM-dd HH:mm:ss");
+        String zone = config.getString("baltop.last-updated-timezone", "UTC");
+        java.time.ZoneId zoneId;
+        try {
+            zoneId = "system".equalsIgnoreCase(zone) ? java.time.ZoneId.systemDefault() : java.time.ZoneId.of(zone);
+        } catch (Exception e) {
+            zoneId = java.time.ZoneOffset.UTC;
+        }
+        java.time.format.DateTimeFormatter formatter;
+        try {
+            formatter = java.time.format.DateTimeFormatter.ofPattern(pattern);
+        } catch (IllegalArgumentException e) {
+            formatter = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
+        }
+        return formatter.withZone(zoneId).format(java.time.Instant.ofEpochMilli(epochMillis));
+    }
+
+    public ConfigurationSection getBaltopGroupsSection() {
+        return config.getConfigurationSection("baltop-groups");
+    }
+
+    public String getBaltopGroupsCurrency() {
+        return config.getString("baltop-groups-currency", "");
+    }
+
     public Set<UUID> getBaltopHiddenPlayers() {
         return Collections.unmodifiableSet(baltopHiddenPlayers);
     }

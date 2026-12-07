@@ -6,7 +6,8 @@ import me.usainsrht.basiceconomy.api.Currency;
 import me.usainsrht.basiceconomy.impl.BasicEconomyPlugin;
 import me.usainsrht.basiceconomy.impl.account.AccountManagerImpl;
 import me.usainsrht.basiceconomy.impl.config.ConfigManager;
-import org.bukkit.Bukkit;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.OfflinePlayer;
 import org.jetbrains.annotations.NotNull;
 
@@ -17,6 +18,40 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 
+/**
+ * PlaceholderAPI expansion, identifier: {@code basiceconomy}.
+ *
+ * <p>{@code <currency>} is optional everywhere and defaults to the default currency.
+ * Example outputs assume the default config (coins = "#,##0.00", gems = "#,##0").
+ * Position N starts at 1. Invalid currency -> "Invalid Currency".
+ *
+ * <h3>Player placeholders (the player the placeholder is parsed for)</h3>
+ * <pre>
+ * %basiceconomy_balance%                    → 1,250.50
+ * %basiceconomy_balance_gems%               → 35
+ * %basiceconomy_position%                   → 3        (or baltop.out-of-range-position, e.g. 100+)
+ * %basiceconomy_position_gems%              → 12
+ * %basiceconomy_rank%                       → 3        (alias of position)
+ * %basiceconomy_rank_gems%                  → 12
+ * </pre>
+ *
+ * <h3>Baltop placeholders (cached; hidden players are skipped)</h3>
+ * <pre>
+ * %basiceconomy_baltop_1%                   → &lt;red&gt;[ADMIN]&lt;/red&gt; UsainSrht - 98,000.00   (display name + " - " + balance)
+ * %basiceconomy_baltop_1_gems%              → &lt;red&gt;[ADMIN]&lt;/red&gt; UsainSrht - 1,200
+ * %basiceconomy_baltop_name_1%              → &lt;red&gt;[ADMIN]&lt;/red&gt; UsainSrht   (display name as MiniMessage, e.g. for FancyHolograms)
+ * %basiceconomy_baltop_name_1_gems%         → &lt;red&gt;[ADMIN]&lt;/red&gt; UsainSrht
+ * %basiceconomy_baltop_legacyname_1%        → §c[ADMIN] §fUsainSrht   (display name as legacy § string, for scoreboards/tab/chat)
+ * %basiceconomy_baltop_legacyname_1_gems%   → §c[ADMIN] §fUsainSrht
+ * %basiceconomy_baltop_rawname_1%           → UsainSrht   (plain username)
+ * %basiceconomy_baltop_rawname_1_gems%      → UsainSrht
+ * %basiceconomy_baltop_balance_1%           → 98,000.00
+ * %basiceconomy_baltop_balance_1_gems%      → 1,200
+ * %basiceconomy_baltop_updated%             → 2026-12-07 14:30:00   (baltop.last-updated-format / -timezone; "never" before first calculation)
+ * %basiceconomy_baltop_updated_gems%        → 2026-12-07 14:30:00
+ * </pre>
+ * Baltop placeholders return "Loading..." until the first calculation finishes, and "None" if the position is empty.
+ */
 public class PlaceholderAPIExpansion extends PlaceholderExpansion {
 
     private final BasicEconomyPlugin plugin;
@@ -121,7 +156,23 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
             // %basiceconomy_baltop_balance_<position>%
             // %basiceconomy_baltop_balance_<position>_<currency>%
             
-            boolean hasType = args.length >= 2 && (args[1].equalsIgnoreCase("name") || args[1].equalsIgnoreCase("balance"));
+            // %basiceconomy_baltop_updated% / %basiceconomy_baltop_updated_<currency>%
+            // -> time of the last baltop calculation (baltop.last-updated-format)
+            if (args.length >= 2 && args[1].equalsIgnoreCase("updated")) {
+                Currency updCurrency = args.length >= 3
+                        ? accountManager.getCurrency(args[2])
+                        : accountManager.getDefaultCurrency();
+                if (updCurrency == null) {
+                    return "Invalid Currency";
+                }
+                return config.formatBaltopUpdated(accountManager.getBaltopLastUpdated(updCurrency));
+            }
+
+            // Name variants (cached display name, works for offline players):
+            //   name      -> MiniMessage string (for FancyHolograms and other MiniMessage consumers)
+            //   legacyname-> legacy section-sign string (for scoreboards, tab, chat)
+            //   rawname   -> plain username
+            boolean hasType = args.length >= 2 && isBaltopType(args[1]);
             int typeOffset = hasType ? 1 : 0;
             int positionIdx = 1 + typeOffset;
             int currencyIdx = 2 + typeOffset;
@@ -152,36 +203,37 @@ public class PlaceholderAPIExpansion extends PlaceholderExpansion {
 
             try {
                 // Since getTopAccounts returns a cached value if available, we can get it without lag.
-                List<Map.Entry<UUID, BigDecimal>> top = accountManager.getTopAccounts(currency, position).getNow(null);
+                List<AccountManagerImpl.BaltopEntry> top = accountManager.getCachedBaltop(currency);
                 if (top == null) {
                     return "Loading...";
                 }
                 if (position > top.size() || position < 1) {
                     return "None";
                 }
-                Map.Entry<UUID, BigDecimal> entry = top.get(position - 1);
-                
-                String name = null;
-                if (!hasType || args[1].equalsIgnoreCase("name")) {
-                    OfflinePlayer target = Bukkit.getOfflinePlayer(entry.getKey());
-                    name = target.getName() != null ? target.getName() : "Unknown";
+                AccountManagerImpl.BaltopEntry entry = top.get(position - 1);
+
+                String type = hasType ? args[1].toLowerCase() : "name";
+                String balanceStr = currency.format(entry.getBalance());
+                if (type.equals("balance")) {
+                    return balanceStr;
                 }
-                
-                String balanceStr = null;
-                if (!hasType || args[1].equalsIgnoreCase("balance")) {
-                    balanceStr = currency.format(entry.getValue());
-                }
-                
-                if (hasType) {
-                    return args[1].equalsIgnoreCase("name") ? name : balanceStr;
-                } else {
-                    return name + " - " + balanceStr;
-                }
+
+                String name = switch (type) {
+                    case "rawname" -> entry.getRawName();
+                    case "legacyname" -> LegacyComponentSerializer.legacySection().serialize(entry.getPlayerDisplay());
+                    default -> MiniMessage.miniMessage().serialize(entry.getPlayerDisplay());
+                };
+                return hasType ? name : name + " - " + balanceStr;
             } catch (Exception e) {
                 return "Error";
             }
         }
 
         return null;
+    }
+
+    private static boolean isBaltopType(String s) {
+        return s.equalsIgnoreCase("name") || s.equalsIgnoreCase("balance")
+                || s.equalsIgnoreCase("rawname") || s.equalsIgnoreCase("legacyname");
     }
 }
