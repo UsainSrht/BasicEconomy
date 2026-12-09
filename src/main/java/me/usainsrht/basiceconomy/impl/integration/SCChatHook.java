@@ -31,21 +31,33 @@ public class SCChatHook {
         if (!isAvailable()) {
             return CompletableFuture.completedFuture(null);
         }
+        return attempt(player, 1);
+    }
+
+    private static final int MAX_ATTEMPTS = 3;
+    private static final long TIMEOUT_SECONDS = 5;
+
+    private static CompletableFuture<Component> attempt(OfflinePlayer player, int attempt) {
+        String name = player.getName() != null ? player.getName() : player.getUniqueId().toString();
+        CompletableFuture<Component> call;
         try {
-            return SCChat.getInstance().getChatManager().getDisplayName(player)
-                    .handle((comp, ex) -> {
-                        if (ex != null) {
-                            String name = player.getName() != null ? player.getName() : player.getUniqueId().toString();
-                            Bukkit.getLogger().warning("[BasicEconomy Debug] SCChat getDisplayName failed for " + name + ": " + ex.getClass().getSimpleName() + (ex.getMessage() != null ? " (" + ex.getMessage() + ")" : ""));
-                            return null;
-                        }
-                        return comp;
-                    });
+            call = SCChat.getInstance().getChatManager().getDisplayName(player)
+                    .orTimeout(TIMEOUT_SECONDS, java.util.concurrent.TimeUnit.SECONDS);
         } catch (Throwable e) {
-            String name = player.getName() != null ? player.getName() : player.getUniqueId().toString();
-            Bukkit.getLogger().warning("[BasicEconomy Debug] SCChat getDisplayName threw exception for " + name + ": " + e.getClass().getSimpleName() + (e.getMessage() != null ? " (" + e.getMessage() + ")" : ""));
-            return CompletableFuture.completedFuture(null);
+            call = CompletableFuture.failedFuture(e);
         }
+        return call.handle((comp, ex) -> {
+            if (ex == null && comp != null) {
+                return CompletableFuture.completedFuture(comp);
+            }
+            if (attempt < MAX_ATTEMPTS) {
+                return attempt(player, attempt + 1);
+            }
+            if (ex != null) {
+                Bukkit.getLogger().warning("[BasicEconomy Debug] SCChat getDisplayName failed for " + name + " after " + attempt + " attempts: " + ex.getClass().getSimpleName() + (ex.getMessage() != null ? " (" + ex.getMessage() + ")" : ""));
+            }
+            return CompletableFuture.<Component>completedFuture(null);
+        }).thenCompose(f -> f);
     }
 }
 

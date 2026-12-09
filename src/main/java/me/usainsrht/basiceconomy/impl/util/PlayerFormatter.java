@@ -17,6 +17,16 @@ import java.util.concurrent.CompletableFuture;
 public class PlayerFormatter {
 
     private final ConfigManager config;
+    /** Last successfully resolved SCChat display name per player, used when a later lookup fails. */
+    private final java.util.Map<java.util.UUID, Component> lastKnownDisplay = new java.util.concurrent.ConcurrentHashMap<>();
+
+    private Component rememberOrReuse(OfflinePlayer p, Component scchatDisplay) {
+        if (scchatDisplay != null) {
+            lastKnownDisplay.put(p.getUniqueId(), scchatDisplay);
+            return scchatDisplay;
+        }
+        return lastKnownDisplay.get(p.getUniqueId());
+    }
 
     public PlayerFormatter(ConfigManager config) {
         this.config = config;
@@ -55,7 +65,7 @@ public class PlayerFormatter {
                 future = SCChatHook.getDisplayNameAsync(player)
                         .thenApply(scchatDisplay -> {
                             debug("SCChat async display name for online " + player.getName() + ": " + (scchatDisplay != null ? PlainTextComponentSerializer.plainText().serialize(scchatDisplay) : "null"));
-                            return buildOnlineComponent(player, scchatDisplay);
+                            return buildOnlineComponent(player, rememberOrReuse(player, scchatDisplay));
                         });
             } else {
                 debug("SCChat is not available for online player " + player.getName());
@@ -67,7 +77,7 @@ public class PlayerFormatter {
                 future = SCChatHook.getDisplayNameAsync(offlinePlayer)
                         .thenApply(scchatDisplay -> {
                             debug("SCChat async display name for offline " + playerName + ": " + (scchatDisplay != null ? PlainTextComponentSerializer.plainText().serialize(scchatDisplay) : "null"));
-                            return buildOfflineComponent(offlinePlayer, scchatDisplay);
+                            return buildOfflineComponent(offlinePlayer, rememberOrReuse(offlinePlayer, scchatDisplay));
                         });
             } else {
                 debug("SCChat is not available for offline player " + playerName);
