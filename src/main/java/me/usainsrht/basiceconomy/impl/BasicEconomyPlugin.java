@@ -136,8 +136,9 @@ public class BasicEconomyPlugin extends JavaPlugin implements Listener {
         // UpexerConnect (website data)
         if (getServer().getPluginManager().isPluginEnabled("UpexerConnect")) {
             try {
-                me.usainsrht.basiceconomy.impl.integration.UpexerConnectHook.register(this, accountManager);
-                getLogger().info("Hooked into UpexerConnect!");
+                if (me.usainsrht.basiceconomy.impl.integration.UpexerConnectHook.register(this, accountManager)) {
+                    getLogger().info("Hooked into UpexerConnect!");
+                }
             } catch (Throwable t) {
                 getLogger().warning("Failed to hook into UpexerConnect: " + t);
             }

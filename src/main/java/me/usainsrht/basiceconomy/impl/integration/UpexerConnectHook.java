@@ -26,8 +26,10 @@ import java.util.concurrent.TimeoutException;
  * Reports currencies, single balances and the baltop to UpexerConnect (website data).
  * Only this class touches the UpexerConnect API, so BasicEconomy loads without it.
  * <p>
- * It registers the same ids as UpexerConnect's reflection bridge, so set {@code data.builtin.economy: false}
- * in UpexerConnect's config, otherwise registration is refused (and logged here).
+ * Providers run on a website worker thread, never the main thread. They only use thread-safe state:
+ * the config-backed currency list, the baltop cache, {@code Bukkit.getOfflinePlayer(UUID)} and
+ * {@code Bukkit.getOfflinePlayerIfCached(String)} (cache lookups, no network), and the account
+ * futures, which are awaited with a timeout.
  */
 public final class UpexerConnectHook {
 
@@ -35,7 +37,8 @@ public final class UpexerConnectHook {
 
     private UpexerConnectHook() {}
 
-    public static void register(Plugin plugin, AccountManagerImpl accounts) {
+    /** @return true if every id was registered; false if UpexerConnect refused one (all are then unregistered). */
+    public static boolean register(Plugin plugin, AccountManagerImpl accounts) {
         UpexerConnectAPI api = UpexerConnectAPI.get();
         String owner = plugin.getName();
         try {
@@ -100,10 +103,12 @@ public final class UpexerConnectHook {
                         out.add("entries", entries);
                         return out;
                     });
+            return true;
         } catch (IllegalArgumentException e) {
-            plugin.getLogger().warning("UpexerConnect refused the economy data ids (" + e.getMessage()
-                    + "). Set data.builtin.economy: false in UpexerConnect's config.");
+            plugin.getLogger().warning("UpexerConnect refused an economy data id (" + e.getMessage()
+                    + "). Another plugin has already registered it, so economy data is not available on the website.");
             api.unregisterAllData(owner);
+            return false;
         }
     }
 
