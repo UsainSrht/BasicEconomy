@@ -37,6 +37,16 @@ public class SCChatHook {
     private static final int MAX_ATTEMPTS = 3;
     private static final long TIMEOUT_SECONDS = 5;
 
+    /** True when the component is nothing but the player's name (no tag or prefix). */
+    public static boolean isBareName(Component comp, OfflinePlayer player) {
+        String name = player.getName();
+        if (comp == null || name == null) {
+            return false;
+        }
+        return net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer.plainText()
+                .serialize(comp).trim().equalsIgnoreCase(name);
+    }
+
     private static CompletableFuture<Component> attempt(OfflinePlayer player, int attempt) {
         String name = player.getName() != null ? player.getName() : player.getUniqueId().toString();
         CompletableFuture<Component> call;
@@ -47,11 +57,17 @@ public class SCChatHook {
             call = CompletableFuture.failedFuture(e);
         }
         return call.handle((comp, ex) -> {
-            if (ex == null && comp != null) {
+            if (ex == null && comp != null && !isBareName(comp, player)) {
                 return CompletableFuture.completedFuture(comp);
             }
             if (attempt < MAX_ATTEMPTS) {
-                return attempt(player, attempt + 1);
+                // SCChat answers with the bare username when LuckPerms data is not ready yet, so retry that too
+                return CompletableFuture.supplyAsync(() -> (Component) null,
+                        CompletableFuture.delayedExecutor(250L * attempt, java.util.concurrent.TimeUnit.MILLISECONDS))
+                        .thenCompose(ignored -> attempt(player, attempt + 1));
+            }
+            if (ex == null && comp != null) {
+                return CompletableFuture.completedFuture(comp); // still the bare name: genuinely untagged
             }
             if (ex != null) {
                 Bukkit.getLogger().warning("[BasicEconomy Debug] SCChat getDisplayName failed for " + name + " after " + attempt + " attempts: " + ex.getClass().getSimpleName() + (ex.getMessage() != null ? " (" + ex.getMessage() + ")" : ""));

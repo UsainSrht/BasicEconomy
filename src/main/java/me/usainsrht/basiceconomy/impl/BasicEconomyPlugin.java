@@ -133,6 +133,16 @@ public class BasicEconomyPlugin extends JavaPlugin implements Listener {
             getLogger().warning("baltop-groups is configured but LuckPerms is not enabled.");
         }
 
+        // UpexerConnect (website data)
+        if (getServer().getPluginManager().isPluginEnabled("UpexerConnect")) {
+            try {
+                me.usainsrht.basiceconomy.impl.integration.UpexerConnectHook.register(this, accountManager);
+                getLogger().info("Hooked into UpexerConnect!");
+            } catch (Throwable t) {
+                getLogger().warning("Failed to hook into UpexerConnect: " + t);
+            }
+        }
+
         getLogger().info("[BasicEconomy] Active hooks: MiniPlaceholders=" + MiniPlaceholdersHook.isAvailable()
                 + ", SCChat=" + SCChatHook.isAvailable()
                 + ", PlaceholderAPI=" + getServer().getPluginManager().isPluginEnabled("PlaceholderAPI")
@@ -141,6 +151,12 @@ public class BasicEconomyPlugin extends JavaPlugin implements Listener {
 
     @Override
     public void onDisable() {
+        if (getServer().getPluginManager().isPluginEnabled("UpexerConnect")) {
+            try {
+                me.usainsrht.basiceconomy.impl.integration.UpexerConnectHook.unregister(this);
+            } catch (Throwable ignored) {
+            }
+        }
         if (miniPlaceholdersExpansion != null) {
             miniPlaceholdersExpansion.unregister();
         }

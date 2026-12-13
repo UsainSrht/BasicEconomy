@@ -21,11 +21,13 @@ public class PlayerFormatter {
     private final java.util.Map<java.util.UUID, Component> lastKnownDisplay = new java.util.concurrent.ConcurrentHashMap<>();
 
     private Component rememberOrReuse(OfflinePlayer p, Component scchatDisplay) {
-        if (scchatDisplay != null) {
+        if (scchatDisplay != null && !SCChatHook.isBareName(scchatDisplay, p)) {
             lastKnownDisplay.put(p.getUniqueId(), scchatDisplay);
             return scchatDisplay;
         }
-        return lastKnownDisplay.get(p.getUniqueId());
+        // failed lookup, or SCChat only returned the bare username: prefer the last tagged display name
+        Component known = lastKnownDisplay.get(p.getUniqueId());
+        return known != null ? known : scchatDisplay;
     }
 
     public PlayerFormatter(ConfigManager config) {

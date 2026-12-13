@@ -23,6 +23,7 @@ dependencies {
     compileOnly("io.github.miniplaceholders:miniplaceholders-api:3.0.1")
     compileOnly("me.usainsrht:SCChat:1.5.3")
     compileOnly("net.luckperms:api:5.4")
+    compileOnly("me.usainsrht:upexer-connect-api:1.0.0")
     compileOnly("org.mongodb:mongodb-driver-sync:5.0.0")
     
     // bStats
